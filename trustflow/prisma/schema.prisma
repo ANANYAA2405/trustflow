@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  agents          Agent[]
+  intentContracts IntentContract[]
+}
+
+model Agent {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user            User             @relation(fields: [userId], references: [id])
+  intentContracts IntentContract[]
+  transactions    Transaction[]
+}
+
+model Merchant {
+  id          String   @id @default(cuid())
+  name        String
+  category    String
+  isApproved  Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  intentContracts IntentContract[]
+  transactions    Transaction[]
+}
+
+model IntentContract {
+  id              String        @id @default(cuid())
+  userId          String
+  agentId         String
+  merchantId      String?
+  purpose         String
+  maximumAmount   Float
+  currency        String        @default("INR")
+  quantityLimit   Int           @default(1)
+  validityMinutes Int           @default(30)
+  expiresAt       DateTime
+  status          String        @default("PENDING")
+  version         Int           @default(1)
+  parentId        String?
+  rawRequest      String
+  aiInterpretation String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user         User             @relation(fields: [userId], references: [id])
+  agent        Agent            @relation(fields: [agentId], references: [id])
+  merchant     Merchant?        @relation(fields: [merchantId], references: [id])
+  transactions Transaction[]
+  auditEvents  AuditEvent[]
+}
+
+model Transaction {
+  id                  String   @id @default(cuid())
+  traceId             String   @unique
+  intentId            String
+  agentId             String
+  merchantId          String?
+  razorpayOrderId     String?
+  razorpayPaymentId   String?
+  amount              Float
+  currency            String   @default("INR")
+  currentState        String   @default("INTENT_CREATED")
+  riskStatus          String   @default("LOW")
+  authorizationStatus String   @default("PENDING")
+  executionVersion    Int      @default(1)
+  idempotencyKey      String   @unique
+  isSimulated         Boolean  @default(false)
+  simulationType      String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  completedAt         DateTime?
+
+  intent          IntentContract   @relation(fields: [intentId], references: [id])
+  agent           Agent            @relation(fields: [agentId], references: [id])
+  merchant        Merchant?        @relation(fields: [merchantId], references: [id])
+  paymentAttempts PaymentAttempt[]
+  recoveryActions RecoveryAction[]
+  auditEvents     AuditEvent[]
+  paymentEvents   PaymentEvent[]
+}
+
+model PaymentAttempt {
+  id                String   @id @default(cuid())
+  transactionId     String
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+  amount            Float
+  currency          String   @default("INR")
+  status            String   @default("PENDING")
+  attemptNumber     Int
+  failureReason     String?
+  failureCode       String?
+  idempotencyKey    String   @unique
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+}
+
+model PaymentEvent {
+  id            String   @id @default(cuid())
+  transactionId String
+  eventType     String
+  payload       String
+  processedAt   DateTime @default(now())
+  source        String   @default("WEBHOOK")
+  isDuplicate   Boolean  @default(false)
+  signature     String?
+
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+}
+
+model RecoveryAction {
+  id             String   @id @default(cuid())
+  transactionId  String
+  action         String
+  reason         String
+  outcome        String?
+  metadata       String?
+  executedAt     DateTime @default(now())
+  completedAt    DateTime?
+
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+}
+
+model AuditEvent {
+  id             String   @id @default(cuid())
+  transactionId  String?
+  intentId       String?
+  eventType      String
+  previousState  String?
+  newState       String?
+  source         String
+  reason         String?
+  metadata       String?
+  actor          String   @default("SYSTEM")
+  createdAt      DateTime @default(now())
+
+  transaction    Transaction?    @relation(fields: [transactionId], references: [id])
+  intent         IntentContract? @relation(fields: [intentId], references: [id])
+}
+
+model FailureSimulation {
+  id            String   @id @default(cuid())
+  scenarioType  String
+  transactionId String?
+  parameters    String?
+  result        String?
+  executedAt    DateTime @default(now())
+}
+
+model DemoMetrics {
+  id                      String   @id @default(cuid())
+  intentRequests          Int      @default(0)
+  completedIntents        Int      @default(0)
+  recoveredTransactions   Int      @default(0)
+  duplicatesPrevented     Int      @default(0)
+  unknownStates           Int      @default(0)
+  unknownStatesResolved   Int      @default(0)
+  totalRecoveredRevenue   Float    @default(0)
+  updatedAt               DateTime @updatedAt
+}
